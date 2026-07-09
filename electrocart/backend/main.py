@@ -1,6 +1,7 @@
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from database import Database
+from telegram_notify import TelegramNotifier
 import os
 from dotenv import load_dotenv
 
@@ -9,8 +10,9 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 
-# Initialize database
+# Initialize database and notifier
 db = Database()
+notifier = TelegramNotifier()
 
 @app.route('/api/products', methods=['GET'])
 def get_products():
@@ -43,8 +45,23 @@ def get_cart(user_id):
 def checkout():
     """Process checkout"""
     data = request.json
-    result = db.create_order(data['user_id'], data['cart_items'])
+    result = db.create_order(data['user_id'], data.get('cart_items', []))
+    
+    # Send Telegram notification
+    if result.get('success'):
+        notifier.send_order_notification({
+            'order_id': result.get('order_id'),
+            'user_id': data['user_id'],
+            'total': result.get('total'),
+            'item_count': len(data.get('cart_items', []))
+        })
+    
     return jsonify(result)
+
+@app.route('/api/health', methods=['GET'])
+def health():
+    """Health check endpoint"""
+    return jsonify({'status': 'healthy', 'message': 'ElectroCart API is running'})
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
